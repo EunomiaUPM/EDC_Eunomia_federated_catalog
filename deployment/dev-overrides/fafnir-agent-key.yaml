@@ -1,0 +1,8 @@
+# Override for ds-protocol's deployment/dev/docker-compose.mini.dev.{provider,consumer}.yaml.
+# Fafnir v0.5.0 signs the OID4VCI proof with the agent key and reads it from /app/vault/secrets, which those
+# compose files do not mount: credential requests then fail with "Unable to read file
+# /app/vault/secrets/private_key.json.example". AGENT is provider or consumer.
+services:
+  fafnir-wallet:
+    volumes:
+      - ${DS_PROTOCOL_DIR:?}/static/vault/${AGENT:?}/secrets/private_key.json.example:/app/vault/secrets/private_key.json.example:ro

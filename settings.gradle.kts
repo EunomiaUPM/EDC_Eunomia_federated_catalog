@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 include(":extensions:participant-webhook")
 include(":extensions:gnap-client")
+include(":launchers:federated-catalog")
