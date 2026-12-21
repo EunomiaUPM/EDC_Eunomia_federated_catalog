@@ -25,8 +25,9 @@ Heimdall ──webhook firmado (X-Hub-Signature-256)──► FC :8383/webhook/p
 | Módulo | Contenido |
 |---|---|
 | `extensions/participant-webhook` | `ParticipantWebhookExtension`, `ParticipantWebhookController` (`POST /participants/events`), `ParticipantLifecycleListener` |
+| `extensions/catalog-gui` | `CatalogGuiExtension`: sirve la consola web (gui/, metida en el jar) en `/` del contexto `gui` (:8080) |
 | `extensions/gnap-client` | `GnapClientExtension`: identidad, `HttpSigSigner`, `GnapClient`, `FafnirWallet`, `GnapGrantService`, `GnapIdentityService`, callback (`POST /gnap/callback/{id}`), store en memoria o SQL |
-| `launchers/federated-catalog` | `federatedcatalog-base-bom` + `federatedcatalog-feature-sql-bom` + `dsp-catalog-transform-2025` + Vault Hashicorp + las dos extensiones, `shadowJar` con `mergeServiceFiles()` |
+| `launchers/federated-catalog` | `federatedcatalog-base-bom` + `federatedcatalog-feature-sql-bom` + `dsp-catalog-transform-2025` + Vault Hashicorp + las tres extensiones, `shadowJar` con `mergeServiceFiles()`; Dockerfile multi-stage (Node → Gradle → JRE) |
 | `deployment/` | PostgreSQL, migraciones (`ghcr.io/eclipse-edc/controlplane-migrations:1.0.0`), Vault, wallet Fafnir del FC y configuración de ejemplo |
 | `scripts/` | Stack local (Heimdall + dos agentes ds-protocol), identidad y arranque del FC, suscripción en Heimdall |
 | `gui/` | Consola web del FC (React + `@eunomia/ui` de ds-protocol): participantes, su catálogo, datasets y políticas |
@@ -116,6 +117,9 @@ Ejemplo completo en [`deployment/config/federated-catalog.properties`](deploymen
 | `edc.catalog.gnap.authority.vc-configuration` / `vc-type` | `DataSpaceParticipant_jwt_vc_json` / `DataSpaceParticipant` | Credencial que se pide / que hace innecesario pedirla |
 | `edc.catalog.gnap.class-id` | `FederatedCatalog` | `class_id` del cliente GNAP; es el nick con el que lo ven los agentes |
 | `edc.catalog.gnap.token.refresh-margin` / `edc.catalog.gnap.grant.retry` | `60` / `120` | Segundos antes de caducar para renovar / tras los que un grant sin terminar se reintenta |
+| `web.http.gui.port` / `web.http.gui.path` | `8080` / `/` | Contexto de la consola web, sin autenticación |
+| `edc.catalog.gui.management.url` | `http://127.0.0.1:{web.http.management.port}{web.http.management.path}` | Management API de la que la consola lee la caché, con `web.http.management.auth.key` (o `.key.alias` en el Vault) |
+| `edc.catalog.gui.authority.url` | `edc.catalog.gnap.authority.url` | Heimdall, para los nombres de los participantes |
 | `edc.feature.persistence=postgres` | | Necesaria: sin ella no se carga el directorio SQL del BOM y los grants quedan en memoria |
 
 ## Puesta en marcha local
@@ -144,8 +148,8 @@ docker exec fc-db psql -U catalog -d federated_catalog -c 'select peer_id, state
 `scripts/dev-stack.sh` añade a las wallets Fafnir de los agentes la clave privada que necesitan para pedir
 credenciales (`deployment/dev-overrides/fafnir-agent-key.yaml`); el compose dev de ds-protocol no la monta.
 
-En Docker: `docker compose -f deployment/docker-compose.yaml --profile catalog up` tras
-`./gradlew :launchers:federated-catalog:shadowJar` y `scripts/fc-identity.sh`. Sólo sirve cuando el FC alcanza a
+En Docker: `docker compose -f deployment/docker-compose.yaml --profile catalog up` tras `scripts/fc-identity.sh`.
+La imagen se construye entera desde el Dockerfile (consola, jar y JRE), igual que en CI. Sólo sirve cuando el FC alcanza a
 Heimdall y a los agentes en las mismas URLs con las que ellos se anuncian. Las firmas GNAP cubren la URL exacta:
 desde un contenedor, `http://127.0.0.1:1500` no es Heimdall y `host.docker.internal` no coincide con la URL que
 verifica Heimdall. Con el stack de desarrollo, el FC va en el host.
@@ -173,15 +177,6 @@ Lee dos fuentes y las cruza por DID: la caché del FC (`POST /api/management/v4/
 participantes de Heimdall (`GET /.well-known/federated-catalog`), que da los nombres. Refresca cada 30 s. El FC no
 aparece en la lista (su DID se lee de `.run/identity/did`).
 
-```bash
-cd gui && npm install && npm run dev   # http://127.0.0.1:5180
-```
-
-El servidor de Vite hace de proxy y añade la `x-api-key`; el navegador no la ve. Variables: `FC_MANAGEMENT_URL`
-(`http://127.0.0.1:8181`), `FC_MANAGEMENT_KEY` (`change-me-management-key`), `AUTHORITY_URL`
-(`http://127.0.0.1:1500`) y `FC_PARTICIPANT_ID` (por defecto, `.run/identity/did`). `npm run build && npm run preview`
-sirve el build con el mismo proxy.
-
 **Embebida en el FC.** `extensions/catalog-gui` sirve el build de `gui/` (que Gradle mete en el jar bajo
 `catalog-gui/`) en la raíz del contexto `gui`, `http://<fc>:8080/`. Las rutas de la SPA reciben `index.html`. La
 consola sólo hace tres llamadas, que el mismo contexto resuelve:
@@ -206,9 +201,25 @@ de proxy de las mismas tres rutas. Variables: `FC_MANAGEMENT_URL` (`http://127.0
 (`change-me-management-key`), `AUTHORITY_URL` (`http://127.0.0.1:1500`) y `FC_PARTICIPANT_ID` (por defecto,
 `.run/identity/did`).
 
+## CI y contenedor
+
+| Workflow | Cuándo | Qué hace |
+|---|---|---|
+| `.github/workflows/ci.yml` | Cada push y pull request | Construye la consola (`npm ci`, typecheck, build) y, con ella, `./gradlew build -PincludeIntegration` (tests unitarios y de PostgreSQL con Testcontainers). Comprueba que el jar lleva la consola y lo deja como artefacto |
+| `.github/workflows/container.yml` | Push a `main`, tags `v*`, pull requests | Construye `launchers/federated-catalog/Dockerfile`. Salvo en pull requests, la publica en `ghcr.io/eunomiaupm/edc_eunomia_federated_catalog` con tags de rama, `sha-…`, versión y `latest` |
+
+```bash
+docker run --rm -p 8080:8080 -p 8181:8181 -p 8383:8383 \
+  -v $PWD/deployment/config/federated-catalog.properties:/app/federated-catalog.properties:ro \
+  -e EDC_FS_CONFIG=/app/federated-catalog.properties ghcr.io/eunomiaupm/edc_eunomia_federated_catalog:latest
+```
+
+Además necesita PostgreSQL, Vault y la wallet; `deployment/docker-compose.yaml` tiene las variables que los conectan.
+
 ## Limitaciones conocidas
 
 - Sólo rastreo: el FC no sirve DSP, así que `verifyJwtToken` rechaza todo.
+- La consola web no tiene login (ver arriba).
 - Los tokens GNAP se guardan en claro en `edc_gnap_grant`, como hacen los agentes en su base de datos.
 - El alta en Heimdall usa sólo el certificado: hace falta `auto_approve_cert`. Con confianza Strict, el certificado
   autofirmado no vale y hay que usar uno cualificado.

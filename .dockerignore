@@ -1,0 +1,12 @@
+# Keep the build context to sources: no local state, keys or build output.
+.git
+.github
+.gradle
+.idea
+.run
+**/build
+**/*.iml
+gui/node_modules
+gui/dist
+deployment
+scripts
