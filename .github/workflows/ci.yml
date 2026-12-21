@@ -1,0 +1,70 @@
+name: CI
+
+# Console and runtime on every push and pull request: the console is built first and goes into the jar,
+# as in the container (extensions/catalog-gui serves it at / on port 8080).
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gui:
+    name: Web console
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gui/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-dist
+          path: gui/dist
+          retention-days: 7
+
+  runtime:
+    name: Extensions and launcher
+    needs: gui
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gui-dist
+          path: gui/dist
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      # unit and PostgreSQL (Testcontainers) tests, then the shaded jar with the console
+      - run: ./gradlew build -PincludeIntegration
+      - name: The jar carries the console
+        run: jar tf launchers/federated-catalog/build/libs/federated-catalog.jar | grep -qx catalog-gui/index.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: federated-catalog-jar
+          path: launchers/federated-catalog/build/libs/federated-catalog.jar
+          retention-days: 7
