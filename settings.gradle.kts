@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 
 include(":extensions:participant-webhook")
+include(":extensions:gnap-client")
