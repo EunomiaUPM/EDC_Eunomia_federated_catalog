@@ -16,6 +16,7 @@ dependencies {
     runtimeOnly(libs.edc.vault.hashicorp)
     runtimeOnly(project(":extensions:participant-webhook"))
     runtimeOnly(project(":extensions:gnap-client"))
+    runtimeOnly(project(":extensions:catalog-gui")) // web console at / (gui/ built into the jar)
 }
 
 application {

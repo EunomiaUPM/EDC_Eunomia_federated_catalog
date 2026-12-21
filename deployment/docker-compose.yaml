@@ -142,6 +142,7 @@ services:
       # the did:jwk of the GNAP key: export FC_PARTICIPANT_ID=$(cat .run/identity/did)
       EDC_PARTICIPANT_ID: ${FC_PARTICIPANT_ID:-}
     ports:
+      - "8080:8080" # web console
       - "8181:8181"
       - "8383:8383"
     extra_hosts:
