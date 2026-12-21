@@ -108,7 +108,7 @@ Ejemplo completo en [`deployment/config/federated-catalog.properties`](deploymen
 | `web.http.webhook.port` / `web.http.webhook.path` | `8383` / `/webhook` | Contexto web propio, sin `auth.type`: no aplica la `x-api-key` de la Management API. Sirve el webhook y el callback GNAP |
 | `edc.catalog.webhook.secret.alias` | (obligatoria) | Alias en el Vault del secreto HMAC compartido con la suscripción de Heimdall |
 | `edc.catalog.webhook.dsp.https.required` | `true` | Rechaza agentes cuya base URL o endpoint DSP no sea `https` (`false` sólo en local) |
-| `edc.participant.id` | | did:jwk de la clave GNAP (lo pone `scripts/run-catalog.sh`) |
+| `edc.participant.id` | | did:jwk de la clave GNAP (lo pone `scripts/run.sh`) |
 | `edc.participant.context.id`, si no `edc.participant.id` | | Contexto en el que se escriben los nodos (el que rastrea el crawler) |
 | `edc.catalog.gnap.private-key.alias` / `edc.catalog.gnap.certificate.alias` | (obligatorias) | Clave PKCS#8 y certificado PEM en el Vault |
 | `edc.catalog.gnap.wallet.url` | `http://127.0.0.1:7003` | API de la wallet Fafnir del FC |
@@ -124,15 +124,23 @@ Ejemplo completo en [`deployment/config/federated-catalog.properties`](deploymen
 
 ## Puesta en marcha local
 
-Requiere Docker, JDK ≥ 17 (en `JAVA_HOME`), Rust, `jq` y los checkouts de Heimdall y ds-protocol (`HEIMDALL_DIR`,
-`DS_PROTOCOL_DIR`, por defecto en `~/Desktop`).
+Requiere Docker, JDK ≥ 17 (`JAVA_HOME`; si no apunta a uno, `scripts/run.sh` busca uno instalado), Node 22, Rust,
+`jq` y los checkouts de Heimdall y ds-protocol (`HEIMDALL_DIR`, `DS_PROTOCOL_DIR`, por defecto en `~/Desktop`).
+
+| Script | Qué hace |
+|---|---|
+| `scripts/run.sh` | El FC como se distribuye: construye la consola y el jar, levanta PostgreSQL + migraciones, Vault y la wallet (:7003), arranca el FC en el host con la consola en :8080 y, si Heimdall responde, suscribe el webhook. `--skip-gui` no reconstruye la consola; `--stop` para el FC |
+| `scripts/run-dev.sh` | Sesión de desarrollo: Heimdall y los dos agentes (`dev-stack.sh`), el FC (`run.sh --skip-gui`) y Vite con recarga en caliente en :5180, en primer plano. Ctrl-C para Vite y el FC; Heimdall, los agentes y los contenedores siguen. `--no-stack` si ya están arrancados |
+| `scripts/dev-stack.sh` | Heimdall :1500, proveedor :1200, consumidor :1100. `--stop` para los tres binarios |
+| `scripts/subscribe-heimdall.sh` | Suscribe el webhook a `participants:*` y `heimdall:vc_status:*` (idempotente) |
+| `scripts/fc-identity.sh` | Crea una vez la identidad del FC en `.run/identity` |
+
+El secreto del webhook es `HEIMDALL_WEBHOOK_SECRET` o, si no está, el de `.run/webhook-secret`, que `run.sh` crea la
+primera vez. Para empezar desde cero:
 
 ```bash
-export HEIMDALL_WEBHOOK_SECRET=$(openssl rand -hex 32)
-scripts/dev-stack.sh            # Heimdall :1500, proveedor :1200, consumidor :1100
-scripts/run-catalog.sh          # identidad, PostgreSQL + migraciones + Vault + wallet :7003 y el FC en el host
-scripts/subscribe-heimdall.sh   # suscribe el webhook a participants:* y heimdall:vc_status:*
-~/Desktop/ds-protocol/scripts/onboarding/auto-onboarding-dev.sh
+scripts/run-dev.sh                                               # o: scripts/dev-stack.sh && scripts/run.sh
+~/Desktop/ds-protocol/scripts/onboarding/auto-onboarding-dev.sh  # en otra terminal
 ```
 
 Si un agente ya tenía credencial, el script de onboarding se la salta y Heimdall no emite evento. Pídela de nuevo

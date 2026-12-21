@@ -33,7 +33,7 @@ export function FederationGate({
         ? "The Federated Catalog refused the Management API key (FC_MANAGEMENT_KEY)."
         : status
           ? `The Federated Catalog answered HTTP ${status}.`
-          : "The Federated Catalog is not reachable. Is it running (scripts/run-catalog.sh)?";
+          : "The Federated Catalog is not reachable. Is it running (scripts/run.sh)?";
     return (
       <PageLayout>
         <PageHeader title={title} />

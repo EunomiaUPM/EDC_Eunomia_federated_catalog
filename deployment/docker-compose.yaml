@@ -1,7 +1,7 @@
 # Infrastructure of the Federated Catalog: PostgreSQL, the EDC schema (official migration image), a Vault in dev
 # mode holding the webhook secret and the GNAP identity (key + certificate from scripts/fc-identity.sh), and the
 # catalog's own Fafnir wallet, which holds its did:jwk and the Heimdall credential it presents to the providers.
-# The catalog runs on the host (scripts/run-catalog.sh) so it reaches the agents at the base URLs Heimdall
+# The catalog runs on the host (scripts/run.sh) so it reaches the agents at the base URLs Heimdall
 # registered (http://127.0.0.1:1100, :1200), or in Docker with --profile catalog.
 name: federated-catalog
 
