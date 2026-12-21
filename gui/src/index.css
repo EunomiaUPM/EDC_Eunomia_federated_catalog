@@ -1,2 +1,67 @@
 @import "@eunomia/ui/styles.css";
 @import "@eunomia/ui/admin.css";
+
+/* ============================================================================
+ * Brand accent theme: Federated Catalog (green)
+ * Activated via <html data-brand="federated-catalog">, as Heimdall does with data-brand="heimdall".
+ * Heimdall's ramp with its OKLCH hue turned from orange (44°) to green (155°), same lightness and
+ * chroma, so the tint is as subtle as Heimdall's. Only the accent changes; surfaces stay neutral.
+ * ============================================================================ */
+
+[data-brand="federated-catalog"] {
+  --c-brand-sky: 31 118 71;
+  --c-brand-black: 243 249 245;
+  --c-ring: 65 158 104;
+  --c-roles-provider: 31 118 71;
+  --c-roles-bussiness: 31 118 71;
+
+  --c-primary: 31 118 71;
+  --c-primary-950: 16 36 24;
+  --c-primary-900: 23 62 39;
+  --c-primary-800: 28 88 54;
+  --c-primary-700: 31 118 71;
+  --c-primary-600: 39 136 84;
+  --c-primary-500: 65 158 104;
+  --c-primary-400: 108 183 135;
+  --c-primary-300: 152 207 170;
+  --c-primary-200: 193 227 203;
+  --c-primary-100: 222 240 228;
+  --c-primary-50: 241 249 244;
+
+  --primary: 148 58% 30%;
+  --ring: 145 41% 44%;
+  --chart-1: 145 41% 44%;
+  --sidebar-primary: 148 58% 30%;
+  --sidebar-ring: 145 41% 44%;
+}
+
+[data-brand="federated-catalog"].dark,
+[data-brand="federated-catalog"] .dark {
+  --c-brand-sky: 158 213 176;
+  --c-brand-black: 13 13 28;
+  --c-ring: 158 213 176;
+  --c-roles-provider: 158 213 176;
+  --c-roles-bussiness: 158 213 176;
+
+  --c-primary: 65 158 104;
+  --c-primary-950: 16 36 24;
+  --c-primary-900: 23 62 39;
+  --c-primary-800: 28 88 54;
+  --c-primary-700: 31 118 71;
+  --c-primary-600: 39 136 84;
+  --c-primary-500: 65 158 104;
+  --c-primary-400: 108 183 135;
+  --c-primary-300: 152 207 170;
+  --c-primary-200: 193 227 203;
+  --c-primary-100: 222 240 228;
+  --c-primary-50: 241 249 244;
+
+  --sb-thumb-color: #3b4b40;
+  --sb-thumb-hover-color: #4b6252;
+
+  --primary: 145 41% 44%;
+  --ring: 140 39% 73%;
+  --chart-1: 145 41% 44%;
+  --sidebar-primary: 145 41% 44%;
+  --sidebar-ring: 141 34% 64%;
+}
