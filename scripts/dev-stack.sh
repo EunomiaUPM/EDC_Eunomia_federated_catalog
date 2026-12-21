@@ -42,7 +42,11 @@ echo "Building heimdall and monolith (incremental)"
 
 docker compose -f "$HEIMDALL_DIR/deployment/docker-compose.dev.yaml" up -d --wait
 export DS_PROTOCOL_DIR
+# the wallets get a writable copy of the agent key (see deployment/dev-overrides/fafnir-agent-key.yaml)
+export AGENT_KEYS_DIR="$LOGS/agent-keys"
 for agent in provider consumer; do
+    mkdir -p "$AGENT_KEYS_DIR/$agent"
+    cp "$DS_PROTOCOL_DIR/static/vault/$agent/secrets/private_key.json.example" "$AGENT_KEYS_DIR/$agent/"
     AGENT=$agent docker compose -f "$DS_PROTOCOL_DIR/deployment/dev/docker-compose.mini.dev.$agent.yaml" \
         -f "$ROOT/deployment/dev-overrides/fafnir-agent-key.yaml" up -d --wait
 done

@@ -28,7 +28,9 @@ If `JAVA_HOME` is not a JDK 17+, `run.sh` looks for one that is installed.
 Logs, the identity and the secret are kept in `.run/`, which git ignores.
 
 `dev-stack.sh` mounts the private key the agents' Fafnir wallets need to request credentials
-(`deployment/dev-overrides/fafnir-agent-key.yaml`). ds-protocol's dev compose files do not mount it.
+(`deployment/dev-overrides/fafnir-agent-key.yaml`). ds-protocol's dev compose files do not mount it. A new wallet
+writes the key when the agent registers it, so the mount is a writable copy in `.run/agent-keys/<agent>`, not
+ds-protocol's own file.
 
 ### Re-issuing a credential
 
