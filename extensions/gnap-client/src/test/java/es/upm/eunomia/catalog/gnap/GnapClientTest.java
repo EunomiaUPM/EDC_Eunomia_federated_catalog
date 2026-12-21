@@ -43,6 +43,8 @@ class GnapClientTest {
         assertThat(body.getJsonObject("client").getJsonObject("key").getString("proof")).isEqualTo("httpsig");
         assertThat(body.getJsonObject("client").getJsonObject("key").getString("cert")).isEqualTo(identity.certificateBase64());
         assertThat(body.getJsonObject("client").getString("class_id")).isEqualTo("FederatedCatalog");
+        assertThat(body.getJsonObject("client").getJsonObject("display").toString())
+                .isEqualTo("{\"participant_type\":\"Catalog\"}");
         assertThat(body.getJsonObject("interact").toString())
                 .isEqualTo("{\"start\":[\"oid4vp\"],\"finish\":{\"method\":\"push\",\"uri\":\"http://fc/cb/1\",\"nonce\":\"client-nonce\",\"hash_method\":\"sha-256\"}}");
         assertSigned(sent, "POST", gate, null);
@@ -63,6 +65,8 @@ class GnapClientTest {
         var agent = json(TestIdentity.json("agent-signed-request.json").getString("body"));
         assertThat(body.keySet()).isEqualTo(agent.keySet());
         assertThat(body.getJsonObject("credential_request")).isEqualTo(agent.getJsonObject("credential_request"));
+        // unlike an agent, it claims to be a catalog
+        assertThat(body.getJsonObject("client").getJsonObject("display").getString("participant_type")).isEqualTo("Catalog");
         assertThat(body.getJsonObject("interact").getJsonArray("start")).isEqualTo(agent.getJsonObject("interact").getJsonArray("start"));
         assertThat(body.getJsonObject("interact").getJsonObject("finish").keySet())
                 .isEqualTo(agent.getJsonObject("interact").getJsonObject("finish").keySet());
