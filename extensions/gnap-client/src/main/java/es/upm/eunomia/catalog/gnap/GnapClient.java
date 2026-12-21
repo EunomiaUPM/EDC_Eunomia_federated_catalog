@@ -22,6 +22,8 @@ import java.nio.charset.StandardCharsets;
 public class GnapClient {
 
     public static final String DATASET = "https://w3id.org/gnap4ds/dataset";
+    /** What the federated catalog is in the dataspace: Heimdall registers it as such ({@code ParticipantType::Catalog}). */
+    public static final String PARTICIPANT_TYPE = "Catalog";
     private static final MediaType JSON = MediaType.get(HttpSigSigner.CONTENT_TYPE);
 
     private final EdcHttpClient http;
@@ -92,12 +94,17 @@ public class GnapClient {
         }
     }
 
+    /**
+     * The client; {@code display.participant_type} tells the authority this is a catalog, not an agent, so it
+     * registers the federated catalog as a {@code Catalog} participant.
+     */
     private JsonObject client() {
         return Json.createObjectBuilder()
                 .add("key", Json.createObjectBuilder()
                         .add("proof", "httpsig")
                         .add("cert", signer.identity().certificateBase64()))
                 .add("class_id", classId)
+                .add("display", Json.createObjectBuilder().add("participant_type", PARTICIPANT_TYPE))
                 .build();
     }
 
