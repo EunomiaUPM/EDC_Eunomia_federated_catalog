@@ -28,12 +28,9 @@ export function FederationGate({
 
   if (federation.state === "error") {
     const status = federation.error instanceof HttpError ? federation.error.status : undefined;
-    const reason =
-      status === 401 || status === 403
-        ? "The Federated Catalog refused the Management API key (FC_MANAGEMENT_KEY)."
-        : status
-          ? `The Federated Catalog answered HTTP ${status}.`
-          : "The Federated Catalog is not reachable. Is it running (scripts/run.sh)?";
+    const reason = status
+      ? `The Federated Catalog answered HTTP ${status}.`
+      : "The Federated Catalog is not reachable. Is it running (scripts/run.sh)?";
     return (
       <PageLayout>
         <PageHeader title={title} />
@@ -49,11 +46,6 @@ export function FederationGate({
 
   return (
     <>
-      {federation.authorityFailed && (
-        <div role="alert" className="mx-6 mt-4 rounded-md border border-warn-500/30 bg-warn-500/10 px-4 py-2 text-sm text-warn-700 dark:text-warn-300">
-          The authority could not be read: participants are shown by DID, without names.
-        </div>
-      )}
       {children(federation)}
     </>
   );

@@ -2,10 +2,13 @@ import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect
 import type { QueryClient } from "@tanstack/react-query";
 import { GeneralErrorComponent, pathIdParams } from "@eunomia/ui";
 import { Shell } from "./components/Shell";
+import { parseSearch } from "./filters/search";
 import { CatalogBrowser } from "./pages/CatalogBrowser";
 import { ParticipantCatalog } from "./pages/ParticipantCatalog";
 import { DatasetPage } from "./pages/DatasetPage";
 import { AllDatasets } from "./pages/AllDatasets";
+import { Participants } from "./pages/Participants";
+import { Grants } from "./pages/Grants";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -43,6 +46,7 @@ const participantsRoute = createRoute({
 const participantIndexRoute = createRoute({
   getParentRoute: () => participantsRoute,
   path: "/",
+  validateSearch: parseSearch,
   component: ParticipantCatalog,
 });
 
@@ -55,10 +59,13 @@ const datasetRoute = createRoute({
 const datasetsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/datasets",
-  validateSearch: (search: Record<string, unknown>): { participant?: string } =>
-    typeof search.participant === "string" && search.participant ? { participant: search.participant } : {},
+  validateSearch: parseSearch,
   component: AllDatasets,
 });
+
+const registryRoute = createRoute({ getParentRoute: () => rootRoute, path: "/participants", component: Participants });
+
+const grantsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/grants", component: Grants });
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -66,11 +73,14 @@ const routeTree = rootRoute.addChildren([
   participantListRoute,
   participantsRoute.addChildren([participantIndexRoute, datasetRoute]),
   datasetsRoute,
+  registryRoute,
+  grantsRoute,
 ]);
 
 export const createAppRouter = (queryClient: QueryClient) =>
   createRouter({
     routeTree,
+    basepath: import.meta.env.BASE_URL,
     context: { queryClient },
     defaultPreload: "intent",
     defaultErrorComponent: GeneralErrorComponent,

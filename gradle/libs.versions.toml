@@ -7,6 +7,9 @@ junit = "6.1.3"
 mockito = "5.20.0"
 postgres = "42.7.15"
 testcontainers = "2.0.5"
+# as in the EDC 1.0.0 runtime
+nimbus = "10.11.1"
+jetty = "12.1.16"
 
 [libraries]
 edc-control-plane-spi = { module = "org.eclipse.edc:control-plane-spi", version.ref = "edc" }
@@ -17,6 +20,9 @@ edc-bom-federatedcatalog-base = { module = "org.eclipse.edc:federatedcatalog-bas
 edc-bom-federatedcatalog-sql = { module = "org.eclipse.edc:federatedcatalog-feature-sql-bom", version.ref = "edc" }
 edc-dsp-catalog-transform-v2025 = { module = "org.eclipse.edc:dsp-catalog-transform-2025", version.ref = "edc" }
 edc-vault-hashicorp = { module = "org.eclipse.edc:vault-hashicorp", version.ref = "edc" }
+edc-jetty-core = { module = "org.eclipse.edc:jetty-core", version.ref = "edc" }
+jetty-server = { module = "org.eclipse.jetty:jetty-server", version.ref = "jetty" }
+nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus" }
 
 jersey-common = { module = "org.glassfish.jersey.core:jersey-common", version.ref = "jersey" }
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }

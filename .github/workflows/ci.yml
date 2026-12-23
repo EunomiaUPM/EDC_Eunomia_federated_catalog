@@ -1,7 +1,7 @@
 name: CI
 
 # Console and runtime on every push and pull request: the console is built first and goes into the jar,
-# as in the container (extensions/catalog-gui serves it at / on port 8080).
+# as in the container (extensions/catalog-gui serves it at /console on port 8080).
 on:
   push:
     branches: ["**"]
@@ -31,6 +31,7 @@ jobs:
           cache-dependency-path: gui/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:

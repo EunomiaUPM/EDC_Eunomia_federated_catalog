@@ -7,7 +7,7 @@ import { ParticipantCard } from "../components/ParticipantCard";
 
 const TITLE = "Catalog Browser";
 const DESCRIPTION =
-  "The participants of the dataspace, as the authority lists them, and the catalogs this Federated Catalog has crawled from them.";
+  "The agents enrolled in this Federated Catalog and the catalogs it has crawled from them.";
 
 type Filter = "all" | "crawled" | "pending";
 
@@ -22,7 +22,7 @@ export function CatalogBrowser() {
         const visible = participants.filter(
           (p) =>
             (filter === "all" || (filter === "crawled") === !!p.catalog) &&
-            [p.nick, p.id, p.dspUrl, p.baseUrl, p.catalogTitle].some((v) => v?.toLowerCase().includes(term)),
+            [p.nick, p.id, p.dspUrl, p.catalogTitle].some((v) => v?.toLowerCase().includes(term)),
         );
         const crawled = participants.filter((p) => p.catalog);
         const datasets = crawled.reduce((n, p) => n + p.datasets.length, 0);
@@ -82,7 +82,7 @@ export function CatalogBrowser() {
 
             {participants.length === 0 ? (
               <div className="rounded-lg border border-dashed border-line px-6 py-10 text-center text-sm text-muted-foreground">
-                No participants yet: the authority lists none and the catalog has crawled none.
+                No agent has enrolled yet.
               </div>
             ) : visible.length === 0 ? (
               <div role="status" className="text-sm">

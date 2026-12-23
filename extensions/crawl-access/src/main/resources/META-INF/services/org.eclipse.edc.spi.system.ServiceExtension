@@ -1,0 +1,3 @@
+es.upm.eunomia.catalog.crawl.CrawlAccessExtension
+es.upm.eunomia.catalog.crawl.store.CrawlGrantStoreExtension$InMemory
+es.upm.eunomia.catalog.crawl.store.CrawlGrantStoreExtension$Sql

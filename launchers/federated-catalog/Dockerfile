@@ -17,6 +17,7 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon --version >/dev/null
+COPY spi ./spi
 COPY extensions ./extensions
 COPY launchers ./launchers
 COPY --from=gui /src/gui/dist ./gui/dist
@@ -31,6 +32,6 @@ WORKDIR /app
 COPY --from=jar /src/launchers/federated-catalog/build/libs/federated-catalog.jar /app/federated-catalog.jar
 
 USER 10001:0
-# 8080 web console, 8181 management, 8282 protocol, 8383 Heimdall webhook and GNAP callback
+# 8080 web console, 8181 management, 8282 protocol, 8383 public GNAP context (gate, verifier, federated reads, callback)
 EXPOSE 8080 8181 8282 8383
 ENTRYPOINT ["java", "-jar", "/app/federated-catalog.jar"]

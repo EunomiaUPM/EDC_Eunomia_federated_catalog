@@ -1,5 +1,5 @@
 import { Outlet, useLocation } from "@tanstack/react-router";
-import { Database, Search } from "lucide-react";
+import { Database, KeyRound, Search, Users } from "lucide-react";
 import {
   AdminWorkspace,
   AppShellHeader,
@@ -25,6 +25,13 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { title: "Catalog Browser", url: "/catalog", icon: Search },
       { title: "All datasets", url: "/datasets", icon: Database },
+    ],
+  },
+  {
+    title: "Registry",
+    items: [
+      { title: "Participants", url: "/participants", icon: Users },
+      { title: "Grants", url: "/grants", icon: KeyRound },
     ],
   },
 ];
@@ -59,7 +66,12 @@ export function Shell() {
           activePath={fromAllDatasets ? "/datasets" : undefined}
         />
         <SidebarInset>
-          <AppShellHeader routeLabels={{ catalog: "Catalog Browser", datasets: "All datasets" }} />
+          <AppShellHeader routeLabels={{
+              catalog: "Catalog Browser",
+              datasets: "All datasets",
+              participants: "Participants",
+              grants: "Grants",
+            }} />
           <AdminWorkspace>
             <Outlet />
           </AdminWorkspace>

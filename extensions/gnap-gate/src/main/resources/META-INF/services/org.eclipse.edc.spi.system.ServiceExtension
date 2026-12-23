@@ -1,0 +1,3 @@
+es.upm.eunomia.catalog.gate.GnapGateExtension
+es.upm.eunomia.catalog.gate.store.GateGrantStoreExtension$InMemory
+es.upm.eunomia.catalog.gate.store.GateGrantStoreExtension$Sql

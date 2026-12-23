@@ -5,44 +5,59 @@
 | Script | |
 |---|---|
 | `scripts/run.sh` | Runs the catalog as it ships. Details below. `--skip-gui` keeps the console already built; `--stop` stops the catalog |
+| `scripts/run-docker.sh` | Runs the catalog in Docker against a dataspace on this host. See [Docker](#docker) |
 | `scripts/run-dev.sh` | Runs a dev session. Details below. `--no-stack` skips Heimdall and the agents when they are already up |
 | `scripts/dev-stack.sh` | Heimdall on :1500, provider on :1200, consumer on :1100. `--stop` stops the three binaries |
-| `scripts/subscribe-heimdall.sh` | Subscribes the webhook to `participants:*` and `heimdall:vc_status:*`. Idempotent |
 | `scripts/fc-identity.sh` | Creates the catalog's identity in `.run/identity`, once |
 
 `scripts/run.sh` does, in order:
 
 1. builds the console and the jar;
 2. starts PostgreSQL with its migrations, Vault and the wallet (:7003);
-3. starts the catalog on the host, with the console on :8080;
-4. subscribes the webhook, if Heimdall answers.
+3. starts the catalog on the host, with the console on :8080/console/ (`EDC_CATALOG_GUI_ENABLED=true`);
+4. waits for the runtime and GNAP onboarding to succeed.
 
 `scripts/run-dev.sh` starts `dev-stack.sh`, then `run.sh --skip-gui`, then Vite with hot reload on :5180, in the
 foreground. Ctrl-C stops Vite and the catalog. Heimdall, the agents and the containers keep running.
 
-The webhook secret is `HEIMDALL_WEBHOOK_SECRET` if set. Otherwise it is `.run/webhook-secret`, which `run.sh`
-creates on first use.
-
 If `JAVA_HOME` is not a JDK 17+, `run.sh` looks for one that is installed.
 
-Logs, the identity and the secret are kept in `.run/`, which git ignores.
+Logs and the identity are kept in `.run/`, which git ignores.
 
-`dev-stack.sh` mounts the private key the agents' Fafnir wallets need to request credentials
-(`deployment/dev-overrides/fafnir-agent-key.yaml`). ds-protocol's dev compose files do not mount it. A new wallet
-writes the key when the agent registers it, so the mount is a writable copy in `.run/agent-keys/<agent>`, not
-ds-protocol's own file.
+The bundled `dev-stack.sh` targets older agent layouts. With current dev checkouts, start the agents
+separately. The catalog uses new Fafnir 0.6 data and key volumes. The old 0.5 database is not migrated.
+Keep the existing `.run/identity` to reuse the same DID.
 
-### Re-issuing a credential
+### Enrolling an agent
 
-If an agent already had a credential, the onboarding script skips it and Heimdall emits no event. To request a new
-one, call `POST {agent}/api/v1/vc-request/beg`. Heimdall then emits `participants:updated`, and the catalog adds the
-agent and negotiates its grant.
+A new catalog has no participants. An agent enrolls itself from its console, or through its auth API, which
+starts G1 against the catalog's gate. The console needs the catalog in the agent's config:
+
+```yaml
+catalog:
+  federation:
+    url: 'http://127.0.0.1:8383'
+    name: 'Eunomia federated catalog'
+```
+
+The Catalog Browser then shows the catalog with Enroll, Unenroll, Request read access, the enrollment and the
+crawl of the agent's own catalog. Through the auth API, with the catalog's DID from `.run/identity/did`:
+
+```bash
+curl -X POST http://127.0.0.1:1200/api/v1/peer-connection/connect -H 'content-type: application/json' -d '{
+  "id": "'"$(cat .run/identity/did)"'", "nick": "FederatedCatalog",
+  "url": "http://127.0.0.1:8383/api/v1/gate/access",
+  "access": [{"type": "https://w3id.org/gnap4ds/enrollment", "locations": ["http://127.0.0.1:8383/api/v1/participants"]}],
+  "visibility": "Private", "auto": true, "requested": true}'
+```
+
+The agent presents its `DataSpaceParticipant` automatically, because the request object is signed by the DID it was
+told to connect to. Its `DELETE /api/v1/peer-connection/request/{id}` withdraws it.
 
 To check the result:
 
 ```bash
-curl -X POST http://127.0.0.1:8181/api/management/v4/catalogs/request -H 'x-api-key: change-me-management-key' \
-  -H 'content-type: application/json' -d '{"@context":{"@vocab":"https://w3id.org/edc/v0.0.1/ns/"},"@type":"QuerySpec"}'
+curl http://127.0.0.1:8181/api/management/v1/participant-registry/enrollments -H 'x-api-key: change-me-management-key'
 docker exec fc-db psql -U catalog -d federated_catalog -c 'select peer_id, state, version from edc_gnap_grant'
 ```
 
@@ -53,10 +68,10 @@ docker exec fc-db psql -U catalog -d federated_catalog -c 'select peer_id, state
 ./gradlew test -PincludeIntegration  # adds PostgreSQL through Testcontainers
 ```
 
-The integration tests cover two stores:
-
-- the target directory, against the schema of the official migrations image;
-- the grant store.
+The integration tests cover the three SQL stores (`edc_participant_enrollment`, `edc_gnap_gate_grant`,
+`edc_gnap_grant`) against PostgreSQL. The gate's unit tests
+run the whole G1/G3 interaction, modification included, with a client signing like DS-Agent; the presentation tests
+run every case with holder and issuer named by did:jwk and by did:web.
 
 ## Web console
 
@@ -72,17 +87,11 @@ Several parts mirror ds-protocol's Catalog Browser:
 The accent colour is set by `data-brand="federated-catalog"` in `gui/src/index.css`.
 
 ```bash
-cd gui && npm install && npm run dev   # http://127.0.0.1:5180
+cd gui && npm install && npm run dev   # http://127.0.0.1:5180/console/
 ```
 
-Vite proxies the console's three backend calls. These environment variables set where they go:
-
-| Variable | Default |
-|---|---|
-| `FC_MANAGEMENT_URL` | `http://127.0.0.1:8181` |
-| `FC_MANAGEMENT_KEY` | `change-me-management-key` |
-| `AUTHORITY_URL` | `http://127.0.0.1:1500` |
-| `FC_PARTICIPANT_ID` | read from `.run/identity/did` |
+Vite proxies `/console/federation.json`, `registry.json`, `grants.json` and `gui-config.json` to a running catalog's console context, `FC_GUI_URL`
+(default `http://127.0.0.1:8080`).
 
 To build a jar with the console:
 
@@ -102,7 +111,17 @@ docker build -f launchers/federated-catalog/Dockerfile -t federated-catalog .
 docker compose -f deployment/docker-compose.yaml --profile catalog up   # after scripts/fc-identity.sh
 ```
 
-See the Docker networking limitation in [design.md](design.md#known-limitations).
+### With a local dataspace
+
+`scripts/run-docker.sh` builds the image and starts it with its services. `--stop` stops the catalog.
+
+Local agents and Heimdall announce themselves at `http://127.0.0.1:<port>`. Inside a container that address is the
+container, and the URL cannot be rewritten because GNAP signatures cover it. The compose file adds `fc-loopback`, a
+`socat` that shares the catalog's network and forwards those ports of its `127.0.0.1` to the host. Set
+`FC_HOST_PORTS` (default `1500 1100 1200`) if yours are others. On Linux the agents have to listen on an address the
+Docker bridge reaches, not only on `127.0.0.1`.
+
+Where agents have real host names none of this is needed: start `federated-catalog` alone.
 
 ## CI
 

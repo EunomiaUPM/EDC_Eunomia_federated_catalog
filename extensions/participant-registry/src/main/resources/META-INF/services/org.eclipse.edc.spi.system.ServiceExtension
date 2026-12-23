@@ -1,0 +1,3 @@
+es.upm.eunomia.catalog.registry.ParticipantRegistryExtension
+es.upm.eunomia.catalog.registry.store.EnrollmentStoreExtension$InMemory
+es.upm.eunomia.catalog.registry.store.EnrollmentStoreExtension$Sql

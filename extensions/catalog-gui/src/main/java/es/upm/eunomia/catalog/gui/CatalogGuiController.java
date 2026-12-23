@@ -1,100 +1,98 @@
 package es.upm.eunomia.catalog.gui;
 
-import jakarta.ws.rs.Consumes;
+import jakarta.json.Json;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import org.eclipse.edc.http.spi.EdcHttpClient;
 import org.eclipse.edc.spi.monitor.Monitor;
 
-import java.io.IOException;
 import java.util.function.Supplier;
 
 /**
- * The console and the three calls it makes, on one web context.
+ * The console and the calls it makes, on one web context.
  * <ul>
- *     <li>{@code POST /fc/v4/catalogs/request}: the cached catalogs, from the Management API with its key, which the
- *     browser never sees. Only this request goes through: it is not a proxy of the Management API.</li>
- *     <li>{@code GET /authority/.well-known/federated-catalog}: the authority's participants, for their names.</li>
- *     <li>{@code GET /gui-config.json}: this catalog's DID, left out of the participant list.</li>
+ *     <li>{@code GET /federation.json}: the enrolled agents and their cached catalogs, the same read a consumer gets
+ *     with a read grant (G3), taken in process.</li>
+ *     <li>{@code GET /registry.json}: every enrollment, whatever its state, with its crawl grant (G2).</li>
+ *     <li>{@code GET /grants.json}: the latest grants the gate received (G1 enrollment, G3 read).</li>
+ *     <li>{@code GET /gui-config.json}: this catalog's DID.</li>
  *     <li>anything else: the built console ({@link StaticAssets}).</li>
  * </ul>
  */
 @Path("/")
 public class CatalogGuiController {
 
-    static final int MAX_QUERY_BYTES = 64 * 1024;
-    private static final okhttp3.MediaType JSON = okhttp3.MediaType.get("application/json");
-
     private final StaticAssets assets;
-    private final EdcHttpClient httpClient;
-    private final String managementUrl;
-    private final Supplier<String> managementKey;
-    private final String authorityUrl;
-    private final String participantId;
+    private final Supplier<String> federation;
+    private final Supplier<String> registry;
+    private final Supplier<String> grants;
+    private final Supplier<String> participantId;
     private final Monitor monitor;
 
-    public CatalogGuiController(StaticAssets assets, EdcHttpClient httpClient, String managementUrl,
-                                Supplier<String> managementKey, String authorityUrl, String participantId,
-                                Monitor monitor) {
+    public CatalogGuiController(StaticAssets assets, Supplier<String> federation, Supplier<String> registry,
+                                Supplier<String> grants, Supplier<String> participantId, Monitor monitor) {
         this.assets = assets;
-        this.httpClient = httpClient;
-        this.managementUrl = trim(managementUrl);
-        this.managementKey = managementKey;
-        this.authorityUrl = authorityUrl == null || authorityUrl.isBlank() ? null : trim(authorityUrl);
+        this.federation = federation;
+        this.registry = registry;
+        this.grants = grants;
         this.participantId = participantId;
         this.monitor = monitor;
     }
 
-    @POST
-    @Path("fc/v4/catalogs/request")
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response catalogs(byte[] query) {
-        if (query != null && query.length > MAX_QUERY_BYTES) {
-            return Response.status(413).build();
-        }
-        var builder = new Request.Builder()
-                .url(managementUrl + "/v4/catalogs/request")
-                .post(RequestBody.create(query == null ? new byte[0] : query, JSON));
-        var key = managementKey.get();
-        if (key != null) {
-            builder.header("x-api-key", key);
-        }
-        return forward(builder.build(), "Federated Catalog");
-    }
-
+    /** What a consumer reads (G3), taken in process. */
     @GET
-    @Path("authority/.well-known/federated-catalog")
+    @Path("federation.json")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response authority() {
-        if (authorityUrl == null) {
-            // the console then shows the catalogs by DID
-            return Response.status(404).build();
-        }
-        return forward(new Request.Builder().url(authorityUrl + "/.well-known/federated-catalog").get().build(),
-                "authority");
+    public Response federation() {
+        return document("Federation", federation);
     }
 
+    /** Every enrollment, with its crawl grant. */
+    @GET
+    @Path("registry.json")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response registry() {
+        return document("Registry", registry);
+    }
+
+    /** The latest grants the gate received. */
+    @GET
+    @Path("grants.json")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response grants() {
+        return document("Grants", grants);
+    }
+
+    /** The JSON of {@code source}, or 503 while it cannot be read. */
+    private Response document(String name, Supplier<String> source) {
+        try {
+            return Response.ok(source.get()).header("Cache-Control", "no-store").build();
+        } catch (RuntimeException e) {
+            monitor.warning("%s not read: %s".formatted(name, e.getMessage()));
+            return Response.status(503).build();
+        }
+    }
+
+    /** This catalog's DID, for the console's header. */
     @GET
     @Path("gui-config.json")
     @Produces(MediaType.APPLICATION_JSON)
     public Response config() {
-        var id = participantId == null ? "" : participantId.replace("\\", "\\\\").replace("\"", "\\\"");
-        return Response.ok("{\"participantId\":\"" + id + "\"}").header("Cache-Control", "no-store").build();
+        var id = participantId.get();
+        var config = Json.createObjectBuilder().add("participantId", id == null ? "" : id).build();
+        return Response.ok(config.toString()).header("Cache-Control", "no-store").build();
     }
 
+    /** The console. */
     @GET
     public Response root() {
         return asset("");
     }
 
+    /** A file of the console, or the console itself for one of its routes. */
     @GET
     @Path("{path: .+}")
     public Response asset(@PathParam("path") String path) {
@@ -109,20 +107,5 @@ public class CatalogGuiController {
                         .header("X-Content-Type-Options", "nosniff")
                         .build())
                 .orElseGet(() -> Response.status(404).build());
-    }
-
-    private Response forward(Request request, String source) {
-        try (var response = httpClient.execute(request)) {
-            var body = response.body() == null ? new byte[0] : response.body().bytes();
-            return Response.status(response.code()).entity(body).type(MediaType.APPLICATION_JSON_TYPE)
-                    .header("Cache-Control", "no-store").build();
-        } catch (IOException e) {
-            monitor.warning("%s not reachable at %s: %s".formatted(source, request.url().host(), e.getMessage()));
-            return Response.status(502).build();
-        }
-    }
-
-    private static String trim(String url) {
-        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 }

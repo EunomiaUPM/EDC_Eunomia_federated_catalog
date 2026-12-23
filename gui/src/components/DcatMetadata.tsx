@@ -3,20 +3,11 @@ import { ExternalLink } from "lucide-react";
 import { FieldGrid, Identifier } from "@eunomia/ui";
 import { DcatVocabularies, type VocabularyTerm } from "../data/dcat";
 import { shortIri, text, texts, type DspNode } from "../data/dsp";
+import { property, propertyKeys } from "../data/properties";
 
 // The DCAT metadata of a dataset as the ds-protocol console's DatasetDcatSummary shows it, read from
 // the compact JSON-LD a peer publishes (`dct:license`, `dcat:keyword`, plain DSP terms or full IRIs),
 // followed by every other property the node carries, so nothing of the metadata is left out.
-
-const NS: Record<string, string> = {
-  dct: "http://purl.org/dc/terms/",
-  dcat: "http://www.w3.org/ns/dcat#",
-  vcard: "http://www.w3.org/2006/vcard/ns#",
-  foaf: "http://xmlns.com/foaf/0.1/",
-  owl: "http://www.w3.org/2002/07/owl#",
-  odrl: "http://www.w3.org/ns/odrl/2/",
-  schema: "http://schema.org/",
-};
 
 /** Shown elsewhere on the page (header, identity strip, tabs), or JSON-LD keywords. */
 const SHOWN_ELSEWHERE = [
@@ -33,13 +24,8 @@ class NodeReader {
   private readonly used = new Set<string>(["@id", "@type", "@context"]);
   constructor(private readonly node: DspNode) {}
 
-  private keysOf(curie: string): string[] {
-    const [prefix, name] = curie.split(":");
-    return [curie, name, `${NS[prefix]}${name}`];
-  }
-
   get(curie: string): unknown {
-    for (const key of this.keysOf(curie)) {
+    for (const key of propertyKeys(curie)) {
       if (this.node[key] !== undefined) {
         this.used.add(key);
         return this.node[key];
@@ -55,13 +41,6 @@ class NodeReader {
   }
 }
 
-/** A sub-property of a nested node (`startDate` of `dct:temporal`, `fn` of a contact). */
-const sub = (node: unknown, curie: string): unknown => {
-  if (!node || typeof node !== "object" || Array.isArray(node)) return undefined;
-  const [prefix, name] = curie.split(":");
-  const o = node as DspNode;
-  return o[curie] ?? o[name] ?? o[`${NS[prefix]}${name}`];
-};
 const firstNode = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v);
 
 // Each returns null when there is nothing, so the grid shows its dash.
@@ -153,10 +132,10 @@ export function DcatMetadata({ node }: { node: DspNode }) {
   const r = new NodeReader(node);
 
   const temporal = firstNode(r.get("dct:temporal"));
-  const start = text(sub(temporal, "dcat:startDate") ?? sub(temporal, "schema:startDate")).slice(0, 10);
-  const end = text(sub(temporal, "dcat:endDate") ?? sub(temporal, "schema:endDate")).slice(0, 10);
+  const start = text(property(temporal, "dcat:startDate") ?? property(temporal, "schema:startDate")).slice(0, 10);
+  const end = text(property(temporal, "dcat:endDate") ?? property(temporal, "schema:endDate")).slice(0, 10);
   const contact = firstNode(r.get("dcat:contactPoint"));
-  const contactText = [text(sub(contact, "vcard:fn")), text(sub(contact, "vcard:hasEmail")).replace(/^mailto:/, "")]
+  const contactText = [text(property(contact, "vcard:fn")), text(property(contact, "vcard:hasEmail")).replace(/^mailto:/, "")]
     .filter(Boolean)
     .join(" · ");
   const version = text(r.get("dcat:version") ?? r.get("owl:versionInfo"));

@@ -12,7 +12,8 @@ import {
   FormatDate,
   Heading,
 } from "@eunomia/ui";
-import { dspTitle, idOf, shortIri, type DatasetView } from "../data/dsp";
+import { DcatVocabularies } from "../data/dcat";
+import { dspTitle, idOf, type DatasetView } from "../data/dsp";
 import { Odrl } from "../data/odrl";
 
 /** A dataset of a participant's catalog, as the ds-protocol console's dataset card. */
@@ -62,7 +63,7 @@ export function DatasetCard({
           <div className="flex flex-wrap gap-1">
             {dataset.themes.map((t) => (
               <span key={t} title={t} className="rounded bg-brand-sky/10 px-1.5 py-0.5 text-xs text-brand-sky">
-                {shortIri(t)}
+                {DcatVocabularies.label(DcatVocabularies.themes, t)}
               </span>
             ))}
             {dataset.keywords.slice(0, 5).map((k) => (
