@@ -17,6 +17,7 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
 RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon --version >/dev/null
+COPY spi ./spi
 COPY extensions ./extensions
 COPY launchers ./launchers
 COPY --from=gui /src/gui/dist ./gui/dist
