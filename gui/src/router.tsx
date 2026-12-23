@@ -2,6 +2,7 @@ import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect
 import type { QueryClient } from "@tanstack/react-query";
 import { GeneralErrorComponent, pathIdParams } from "@eunomia/ui";
 import { Shell } from "./components/Shell";
+import { parseSearch } from "./filters/search";
 import { CatalogBrowser } from "./pages/CatalogBrowser";
 import { ParticipantCatalog } from "./pages/ParticipantCatalog";
 import { DatasetPage } from "./pages/DatasetPage";
@@ -45,6 +46,7 @@ const participantsRoute = createRoute({
 const participantIndexRoute = createRoute({
   getParentRoute: () => participantsRoute,
   path: "/",
+  validateSearch: parseSearch,
   component: ParticipantCatalog,
 });
 
@@ -57,8 +59,7 @@ const datasetRoute = createRoute({
 const datasetsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/datasets",
-  validateSearch: (search: Record<string, unknown>): { participant?: string } =>
-    typeof search.participant === "string" && search.participant ? { participant: search.participant } : {},
+  validateSearch: parseSearch,
   component: AllDatasets,
 });
 

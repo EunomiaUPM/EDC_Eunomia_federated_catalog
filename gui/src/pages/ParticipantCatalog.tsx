@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { useMemo } from "react";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, Hourglass } from "lucide-react";
 import {
   Button,
@@ -11,7 +11,6 @@ import {
   FieldGrid,
   FormatDate,
   Identifier,
-  Input,
   JsonViewer,
   PageHeader,
   PageLayout,
@@ -21,11 +20,16 @@ import {
   TabsTrigger,
 } from "@eunomia/ui";
 import { Dsp, type DataServiceView } from "../data/dsp";
-import type { FederatedParticipant } from "../data/federation";
+import { allDatasets, type FederatedParticipant } from "../data/federation";
 import { FederationGate, findParticipant } from "../components/FederationGate";
 import { DatasetCard } from "../components/DatasetCard";
+import { DatasetExplorer } from "../components/filters/DatasetExplorer";
 import { PolicyCard } from "../components/PolicyCard";
+import { filtersFromSearch, searchFromFilters } from "../filters/search";
 const participantRoute = getRouteApi("/catalog/participant/$participantId/");
+
+/** Facets with one value for every dataset of a participant. */
+const SAME_FOR_ALL = ["participant", "crawl"];
 
 export function ParticipantCatalog() {
   const { participantId } = participantRoute.useParams();
@@ -52,17 +56,12 @@ export function ParticipantCatalog() {
 }
 
 function CatalogView({ participant: p }: { participant: FederatedParticipant }) {
-  const [query, setQuery] = useState("");
+  const search = participantRoute.useSearch();
+  const navigate = useNavigate({ from: "/catalog/participant/$participantId/" });
+  const filters = useMemo(() => filtersFromSearch(search), [search]);
+  const datasets = useMemo(() => allDatasets([p]), [p]);
   const services = Dsp.services(p.catalog);
   const homepage = Dsp.homepage(p.catalog);
-
-  const datasets = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return p.datasets;
-    return p.datasets.filter((d) =>
-      [d.title, d.description, d.id, ...d.keywords].some((v) => v.toLowerCase().includes(q)),
-    );
-  }, [p.datasets, query]);
 
   const policies = p.datasets.flatMap((d) => d.policies.map((policy) => ({ policy, dataset: d })));
 
@@ -74,7 +73,7 @@ function CatalogView({ participant: p }: { participant: FederatedParticipant }) 
         actions={
           p.catalog && (
             <Button asChild variant="outline" size="sm">
-              <Link to="/datasets" search={{ participant: p.id }}>
+              <Link to="/datasets" search={{ participant: [p.id] }}>
                 Open in all datasets
               </Link>
             </Button>
@@ -149,26 +148,21 @@ function CatalogView({ participant: p }: { participant: FederatedParticipant }) 
           </TabsList>
 
           <TabsContent value="datasets" className="flex flex-col gap-3 pt-3">
-            <div className="flex justify-end">
-              <Input
-                placeholder="Filter datasets..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onClear={() => setQuery("")}
-                className="h-8 w-full text-xs sm:w-72"
-              />
-            </div>
-            {datasets.length > 0 ? (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-                {datasets.map((d) => (
-                  <DatasetCard key={d.id} dataset={d} participantId={p.id} />
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-lg border border-dashed border-line py-8 text-center text-sm text-foreground-300">
-                {query ? `No dataset matches "${query}".` : "This participant offers no datasets in its catalog."}
-              </p>
-            )}
+            <DatasetExplorer
+              datasets={datasets}
+              filters={filters}
+              onChange={(next) => navigate({ search: searchFromFilters(next), replace: true })}
+              hidden={SAME_FOR_ALL}
+              empty="This participant offers no datasets in its catalog."
+            >
+              {(visible) => (
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 2xl:grid-cols-3">
+                  {visible.map((d) => (
+                    <DatasetCard key={d.id} dataset={d} participantId={p.id} />
+                  ))}
+                </div>
+              )}
+            </DatasetExplorer>
           </TabsContent>
 
           <TabsContent value="policies" className="flex flex-col gap-4 pt-3">
