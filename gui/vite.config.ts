@@ -1,54 +1,23 @@
-import { defineConfig, type Plugin, type ProxyOptions } from "vite";
+import { defineConfig, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import tailwind from "tailwindcss";
 import autoprefixer from "autoprefixer";
-import fs from "node:fs";
-import path from "node:path";
 
-// The browser never sees the Management API key: the proxy adds it.
-const FC_MANAGEMENT = process.env.FC_MANAGEMENT_URL ?? "http://127.0.0.1:8181";
-const FC_MANAGEMENT_KEY = process.env.FC_MANAGEMENT_KEY ?? "change-me-management-key";
-const AUTHORITY = process.env.AUTHORITY_URL ?? "http://127.0.0.1:1500";
-
-// The catalog's own DID, left out of the participant list (scripts/fc-identity.sh writes it). The catalog serves it
-// as /gui-config.json; in development this plugin does.
-const identityFile = path.resolve(__dirname, "../.run/identity/did");
-const FC_PARTICIPANT_ID =
-  process.env.FC_PARTICIPANT_ID ??
-  (fs.existsSync(identityFile) ? fs.readFileSync(identityFile, "utf8").trim() : "");
-
-const guiConfig = (): Plugin => ({
-  name: "gui-config",
-  configureServer(server) {
-    server.middlewares.use("/gui-config.json", (_req, res) => {
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ participantId: FC_PARTICIPANT_ID }));
-    });
-  },
-  configurePreviewServer(server) {
-    server.middlewares.use("/gui-config.json", (_req, res) => {
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ participantId: FC_PARTICIPANT_ID }));
-    });
-  },
-});
+// In development the console reads a running catalog's web console context (scripts/run.sh starts it on 8080).
+const FC_GUI = process.env.FC_GUI_URL ?? "http://127.0.0.1:8080";
+// The console's context path: EDC keys its servlet contexts by path, and the GNAP context holds `/`.
+const BASE = "/console/";
 
 const proxy: Record<string, ProxyOptions> = {
-  "/fc": {
-    target: FC_MANAGEMENT,
-    changeOrigin: true,
-    rewrite: (p) => p.replace(/^\/fc/, "/api/management"),
-    headers: { "x-api-key": FC_MANAGEMENT_KEY },
-  },
-  "/authority": {
-    target: AUTHORITY,
-    changeOrigin: true,
-    rewrite: (p) => p.replace(/^\/authority/, ""),
-  },
+  [`${BASE}federation.json`]: { target: FC_GUI, changeOrigin: true },
+  [`${BASE}gui-config.json`]: { target: FC_GUI, changeOrigin: true },
+  [`${BASE}registry.json`]: { target: FC_GUI, changeOrigin: true },
+  [`${BASE}grants.json`]: { target: FC_GUI, changeOrigin: true },
 };
 
 export default defineConfig({
-  plugins: [react(), guiConfig()],
+  base: BASE,
+  plugins: [react()],
   resolve: {
     dedupe: [
       "react",

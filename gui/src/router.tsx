@@ -6,6 +6,8 @@ import { CatalogBrowser } from "./pages/CatalogBrowser";
 import { ParticipantCatalog } from "./pages/ParticipantCatalog";
 import { DatasetPage } from "./pages/DatasetPage";
 import { AllDatasets } from "./pages/AllDatasets";
+import { Participants } from "./pages/Participants";
+import { Grants } from "./pages/Grants";
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -60,17 +62,24 @@ const datasetsRoute = createRoute({
   component: AllDatasets,
 });
 
+const registryRoute = createRoute({ getParentRoute: () => rootRoute, path: "/participants", component: Participants });
+
+const grantsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/grants", component: Grants });
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   browserRoute,
   participantListRoute,
   participantsRoute.addChildren([participantIndexRoute, datasetRoute]),
   datasetsRoute,
+  registryRoute,
+  grantsRoute,
 ]);
 
 export const createAppRouter = (queryClient: QueryClient) =>
   createRouter({
     routeTree,
+    basepath: import.meta.env.BASE_URL,
     context: { queryClient },
     defaultPreload: "intent",
     defaultErrorComponent: GeneralErrorComponent,

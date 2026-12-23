@@ -4,7 +4,7 @@ plugins {
 
 dependencies {
     api(libs.edc.core.spi)
-    implementation(libs.edc.core.lib)
+    implementation(project(":spi:catalog-spi")) // what the console shows
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

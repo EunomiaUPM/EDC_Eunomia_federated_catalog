@@ -38,7 +38,7 @@ export function ParticipantCatalog() {
             <PageLayout>
               <PageHeader title="Unknown participant" />
               <p className="text-sm">
-                Neither the authority nor this catalog know <Identifier value={participantId} />.{" "}
+                This catalog does not know <Identifier value={participantId} />.{" "}
                 <Link to="/catalog" className="underline">
                   Back to the catalog browser
                 </Link>
@@ -88,9 +88,15 @@ function CatalogView({ participant: p }: { participant: FederatedParticipant }) 
           { label: "Participant", value: <span className="capitalize">{p.nick}</span> },
           { label: "Identifier (DID)", value: <Identifier value={p.id} /> },
           { label: "Catalog issued", value: <FormatDate date={p.issued} /> },
+          { label: "Enrolled", value: <FormatDate date={p.enrolledAt} /> },
           {
-            label: "Seen by the authority",
-            value: p.listed ? <FormatDate date={p.lastInteraction} /> : "Not listed",
+            label: "Last crawl",
+            value:
+              p.crawl.state === "failed"
+                ? `Failed: ${p.crawl.error ?? "unknown error"}`
+                : p.crawl.crawled_at
+                  ? <FormatDate date={p.crawl.crawled_at} />
+                  : "Not crawled yet",
           },
           {
             label: "DSP endpoint",
@@ -123,9 +129,8 @@ function CatalogView({ participant: p }: { participant: FederatedParticipant }) 
             <Hourglass className="h-4 w-4" /> Not crawled yet
           </CardTitle>
           <CardDescription>
-            The Federated Catalog has no copy of this catalog. It reads it once the participant is in its
-            directory (a <code>participants:registered</code> event from the authority) and a GNAP grant with it
-            is approved; the next crawl after that brings it here.
+            The Federated Catalog has no copy of this catalog. Once the participant is enrolled and grants it crawl
+            access, the next crawl brings it here.
           </CardDescription>
         </Card>
       ) : (

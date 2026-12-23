@@ -35,6 +35,10 @@ export function ParticipantCard({ participant: p }: { participant: FederatedPart
             <Badge variant="status" state="success" className="text-xs">
               Crawled
             </Badge>
+          ) : p.crawl.state === "failed" ? (
+            <Badge variant="status" state="error" className="text-xs">
+              Crawl failed
+            </Badge>
           ) : (
             <Badge variant="status" state="pending" className="text-xs">
               Not crawled yet
@@ -45,17 +49,19 @@ export function ParticipantCard({ participant: p }: { participant: FederatedPart
           {heading}
         </Link>
         <p className="truncate font-mono text-2xs text-muted-foreground" title={p.dspUrl}>
-          {p.dspUrl ?? p.baseUrl ?? "No DSP endpoint"}
+          {p.dspUrl ?? "No DSP endpoint"}
         </p>
-        {!p.listed && (
-          <p className="text-xs text-warn-700 dark:text-warn-300">Not listed by the authority</p>
+        {p.crawl.state === "failed" && (
+          <p className="truncate text-xs text-warn-700 dark:text-warn-300" title={p.crawl.error}>
+            {p.crawl.error ?? "The last crawl failed"}
+          </p>
         )}
       </CardHeader>
 
       <CardFooter className="flex items-center justify-between gap-3 rounded-b-xl border-t border-line bg-surface-2 px-4 py-2 text-xs">
         <div className="flex items-center gap-1 text-xs text-muted-foreground">
           <Calendar className="h-3 w-3 opacity-60" />
-          <FormatDate date={p.issued ?? p.lastInteraction} />
+          <FormatDate date={p.issued ?? p.enrolledAt} />
         </div>
         {crawled && (
           <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-surface-2 px-2 py-0.5 text-xs text-muted-foreground">

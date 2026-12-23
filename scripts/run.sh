@@ -7,15 +7,16 @@
 #
 # Docker services from deployment/docker-compose.yaml: PostgreSQL + migrations, Vault and the FC's Fafnir wallet
 # (:7003). The GNAP identity is created once by scripts/fc-identity.sh; its did:jwk becomes edc.participant.id.
-# HEIMDALL_WEBHOOK_SECRET defaults to the one kept in .run/webhook-secret (created on first run); it is seeded into
-# the Vault and, when Heimdall answers on HEIMDALL_URL (default http://127.0.0.1:1500), used to subscribe the webhook.
+# The catalog starts with no participants: agents enroll themselves through its GNAP gate on :8383.
 # JAVA_HOME must hold a JDK >= 17; if not set, the newest one /usr/libexec/java_home knows is used.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOGS="$ROOT/.run"
 COMPOSE=(docker compose -f "$ROOT/deployment/docker-compose.yaml")
-HEIMDALL_URL="${HEIMDALL_URL:-http://127.0.0.1:1500}"
+export EDC_CATALOG_GNAP_AUTHORITY_URL="${EDC_CATALOG_GNAP_AUTHORITY_URL:-${HEIMDALL_URL:-http://127.0.0.1:1500}}"
+# The console has no login: on for this local run only
+export EDC_CATALOG_GUI_ENABLED="${EDC_CATALOG_GUI_ENABLED:-true}"
 JAR="$ROOT/launchers/federated-catalog/build/libs/federated-catalog.jar"
 PID_FILE="$LOGS/federated-catalog.pid"
 mkdir -p "$LOGS"
@@ -58,12 +59,6 @@ fi
 [ "$(java_major "${JAVA_HOME:-/nonexistent}")" -ge 17 ] || fail "a JDK >= 17 is needed: set JAVA_HOME"
 export JAVA_HOME
 
-if [ -z "${HEIMDALL_WEBHOOK_SECRET:-}" ]; then
-    [ -s "$LOGS/webhook-secret" ] || (umask 077 && openssl rand -hex 32 > "$LOGS/webhook-secret")
-    HEIMDALL_WEBHOOK_SECRET="$(cat "$LOGS/webhook-secret")"
-fi
-export HEIMDALL_WEBHOOK_SECRET
-
 "$ROOT/scripts/fc-identity.sh"
 
 if $BUILD_GUI; then
@@ -87,23 +82,22 @@ EDC_FS_CONFIG="$ROOT/deployment/config/federated-catalog.properties" \
     nohup "$JAVA_HOME/bin/java" -jar "$JAR" >"$LOGS/federated-catalog.log" 2>&1 &
 echo $! >"$PID_FILE"
 
+log="$LOGS/federated-catalog.log"
 ready=false
-for _ in $(seq 1 60); do
-    if grep -q "Runtime .* ready" "$LOGS/federated-catalog.log" 2>/dev/null; then ready=true; break; fi
-    kill -0 "$(cat "$PID_FILE")" 2>/dev/null || { tail -40 "$LOGS/federated-catalog.log" >&2; fail "the Federated Catalog exited"; }
+for _ in $(seq 1 180); do
+    kill -0 "$(cat "$PID_FILE")" 2>/dev/null || fail "the Federated Catalog exited, see $log"
+    if grep -q "Bootstrap gave up" "$log"; then fail "GNAP onboarding failed, see $log"; fi
+    if grep -q "Runtime .* ready" "$log" && grep -q "Wallet identity .* ready, onboarded with" "$log"; then
+        ready=true
+        break
+    fi
     sleep 1
 done
-$ready || fail "the Federated Catalog is not ready after 60 s, see $LOGS/federated-catalog.log"
-
-if curl -fs -m 2 -o /dev/null "$HEIMDALL_URL/readiness"; then
-    HEIMDALL_URL="$HEIMDALL_URL" "$ROOT/scripts/subscribe-heimdall.sh"
-else
-    echo "Heimdall does not answer on $HEIMDALL_URL: webhook not subscribed (scripts/subscribe-heimdall.sh later)"
-fi
+$ready || fail "timed out waiting for the runtime and GNAP onboarding, see $log"
 
 echo -e "\033[0;32mFederated Catalog ready\033[0m"
-if curl -fs -m 2 -o /dev/null http://127.0.0.1:8080/index.html; then
-    echo "  console      http://127.0.0.1:8080/"
+if curl -fs -m 2 -o /dev/null http://127.0.0.1:8080/console/index.html; then
+    echo "  console      http://127.0.0.1:8080/console/"
 else
     echo "  console      not in this jar (run without --skip-gui)"
 fi

@@ -1,28 +1,27 @@
 package es.upm.eunomia.catalog.gui;
 
-import org.eclipse.edc.http.spi.EdcHttpClient;
+import es.upm.eunomia.catalog.spi.CatalogIdentity;
+import es.upm.eunomia.catalog.spi.FederatedCatalogView;
+import es.upm.eunomia.catalog.spi.GateGrantsView;
 import org.eclipse.edc.runtime.metamodel.annotation.Configuration;
 import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.runtime.metamodel.annotation.Inject;
 import org.eclipse.edc.runtime.metamodel.annotation.Setting;
 import org.eclipse.edc.runtime.metamodel.annotation.Settings;
 import org.eclipse.edc.spi.monitor.Monitor;
-import org.eclipse.edc.spi.security.Vault;
 import org.eclipse.edc.spi.system.ServiceExtension;
 import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.web.spi.WebService;
 import org.eclipse.edc.web.spi.configuration.PortMapping;
 import org.eclipse.edc.web.spi.configuration.PortMappingRegistry;
 
-import java.util.function.Supplier;
-
-import static org.eclipse.edc.spi.system.ServiceExtensionContext.ANONYMOUS_PARTICIPANT;
-
 /**
  * Serves the web console of the catalog (gui/) at the root of its own web context, {@value #CONTEXT}.
  * <p>
- * The context has no authentication: it shows the cached catalogs, read-only, to whoever reaches its port. Keep the
- * port private or put it behind a proxy that authenticates when that is not wanted.
+ * The context has no authentication: it shows the enrolled agents and their cached catalogs, every enrollment and the
+ * grants the gate received (who enrolled or reads, and how it stands), read-only, to whoever reaches its port, without
+ * the read grant (G3) the public context asks for. It is off unless
+ * {@code edc.catalog.gui.enabled} is set: turn it on only on a private network or behind a proxy that authenticates.
  */
 @Extension(CatalogGuiExtension.NAME)
 public class CatalogGuiExtension implements ServiceExtension {
@@ -32,21 +31,9 @@ public class CatalogGuiExtension implements ServiceExtension {
     static final int DEFAULT_PORT = 8080;
     static final String DEFAULT_PATH = "/";
 
-    @Setting(key = "edc.catalog.gui.management.url", required = false,
-            description = "Management API base the console reads the cache from; defaults to this runtime's "
-                    + "(http://127.0.0.1:{web.http.management.port}{web.http.management.path})")
-    private String managementUrl;
-
-    @Setting(key = "edc.catalog.gui.authority.url", required = false,
-            description = "Authority (Heimdall) whose participant list gives names; defaults to edc.catalog.gnap.authority.url")
-    private String authorityUrl;
-
-    @Setting(key = "edc.catalog.gnap.authority.url", required = false, description = "See edc.catalog.gui.authority.url")
-    private String gnapAuthorityUrl;
-
-    @Setting(key = "edc.participant.id", defaultValue = ANONYMOUS_PARTICIPANT,
-            description = "This catalog's DID, left out of the console's participant list")
-    private String participantId;
+    @Setting(key = "edc.catalog.gui.enabled", defaultValue = "false",
+            description = "Serve the unauthenticated console; only on a private network or behind an authenticating proxy")
+    private boolean enabled;
 
     @Configuration
     private GuiApiConfiguration apiConfiguration;
@@ -58,10 +45,13 @@ public class CatalogGuiExtension implements ServiceExtension {
     private PortMappingRegistry portMappingRegistry;
 
     @Inject
-    private EdcHttpClient httpClient;
+    private FederatedCatalogView federatedCatalog;
 
     @Inject
-    private Vault vault;
+    private GateGrantsView grants;
+
+    @Inject
+    private CatalogIdentity identity;
 
     @Inject
     private Monitor monitor;
@@ -74,25 +64,19 @@ public class CatalogGuiExtension implements ServiceExtension {
     @Override
     public void initialize(ServiceExtensionContext context) {
         var log = monitor.withPrefix("CatalogGui");
-        var config = context.getConfig();
-        var management = managementUrl != null ? managementUrl
-                : "http://127.0.0.1:%d%s".formatted(config.getInteger("web.http.management.port", 8181),
-                config.getString("web.http.management.path", "/api/management"));
-        var authority = authorityUrl != null ? authorityUrl : gnapAuthorityUrl;
-        var keyValue = config.getString("web.http.management.auth.key", null);
-        var keyAlias = config.getString("web.http.management.auth.key.alias", null);
-        Supplier<String> key = () -> keyValue != null ? keyValue : keyAlias != null ? vault.resolveSecret(keyAlias) : null;
-
+        if (!enabled) {
+            log.info("Console off (edc.catalog.gui.enabled=false)");
+            return;
+        }
         var assets = StaticAssets.fromClasspath();
         portMappingRegistry.register(new PortMapping(CONTEXT, apiConfiguration.port(), apiConfiguration.path()));
-        webService.registerResource(CONTEXT, new CatalogGuiController(assets, httpClient, management, key, authority,
-                participantId, log));
+        webService.registerResource(CONTEXT, new CatalogGuiController(assets, () -> federatedCatalog.catalog().toString(),
+                () -> federatedCatalog.enrollments().toString(), () -> grants.latest().toString(), identity::did, log));
 
         if (!assets.bundled()) {
             log.warning("The console is not in this build (no catalog-gui/index.html on the classpath)");
         }
-        log.info("Console on port %d, path %s, reading %s%s".formatted(apiConfiguration.port(), apiConfiguration.path(),
-                management, authority == null ? " (no authority: participants shown by DID)" : " and " + authority));
+        log.info("Console on port %d, path %s".formatted(apiConfiguration.port(), apiConfiguration.path()));
     }
 
     @Settings
