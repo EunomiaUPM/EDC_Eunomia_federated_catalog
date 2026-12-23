@@ -1,8 +1,7 @@
 # Infrastructure of the Federated Catalog: PostgreSQL, the EDC schema (official migration image), a Vault in dev
-# mode holding the webhook secret and the GNAP identity (key + certificate from scripts/fc-identity.sh), and the
-# catalog's own Fafnir wallet, which holds its did:jwk and the Heimdall credential it presents to the providers.
-# The catalog runs on the host (scripts/run.sh) so it reaches the agents at the base URLs Heimdall
-# registered (http://127.0.0.1:1100, :1200), or in Docker with --profile catalog.
+# mode holding the GNAP identity (key + certificate from scripts/fc-identity.sh), and the
+# catalog's own Fafnir wallet, which holds its did:jwk and the Heimdall credentials it presents to the providers.
+# The catalog runs on the host (scripts/run.sh) or in Docker with --profile catalog (scripts/run-docker.sh).
 name: federated-catalog
 
 services:
@@ -14,7 +13,7 @@ services:
       POSTGRES_USER: catalog
       POSTGRES_PASSWORD: catalog
     ports:
-      - "5440:5432"
+      - "127.0.0.1:5440:5432"
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U catalog -d federated_catalog" ]
       interval: 5s
@@ -40,14 +39,13 @@ services:
       VAULT_DEV_ROOT_TOKEN_ID: ${FC_VAULT_TOKEN:-root}
       VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
     ports:
-      - "8200:8200"
+      - "127.0.0.1:8200:8200"
     healthcheck:
       test: [ "CMD", "vault", "status", "-address=http://127.0.0.1:8200" ]
       interval: 5s
       retries: 20
 
-  # the secret shared with the Heimdall subscription (alias edc.catalog.webhook.secret.alias) and the GNAP
-  # identity (aliases edc.catalog.gnap.private-key.alias and edc.catalog.gnap.certificate.alias)
+  # the GNAP identity (aliases edc.catalog.gnap.private-key.alias and edc.catalog.gnap.certificate.alias)
   fc-vault-seed:
     container_name: fc-vault-seed
     image: hashicorp/vault:1.20
@@ -57,65 +55,39 @@ services:
     environment:
       VAULT_ADDR: http://fc-vault:8200
       VAULT_TOKEN: ${FC_VAULT_TOKEN:-root}
-      WEBHOOK_SECRET: ${HEIMDALL_WEBHOOK_SECRET:?set HEIMDALL_WEBHOOK_SECRET}
     volumes:
       - ../.run/identity:/identity:ro
     entrypoint:
       - sh
       - -ec
       - |
-        vault kv put secret/heimdall-webhook-secret content="$$WEBHOOK_SECRET"
         vault kv put secret/fc-gnap-private-key content=@/identity/private_key.pem
         vault kv put secret/fc-gnap-certificate content=@/identity/cert.pem
 
   # ===== the catalog's wallet (same image and layout as the ds-protocol agents' ones) =====
-  fc-wallet-db:
-    container_name: fc-wallet-db
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: fc_wallet
-      POSTGRES_USER: fc_wallet
-      POSTGRES_PASSWORD: fc_wallet
-    healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U fc_wallet -d fc_wallet" ]
-      interval: 5s
-      retries: 20
-
   fc-wallet-setup:
-    container_name: fc-wallet-setup
-    image: rmenendez8/fafnir:v0.5.0
+    image: rmenendez8/fafnir:v0.6.0
     platform: linux/amd64
-    depends_on:
-      fc-wallet-db:
-        condition: service_healthy
     volumes: &wallet-volumes
-      - ./config/fc-wallet.yaml:/app/static/fafnir/config.yaml:ro
-      - ../.run/identity/secrets/db.json.example:/app/vault/secrets/db.json.example:ro
-      # Fafnir v0.5.0 signs the OID4VCI proof with the holder key it reads from here
-      - ../.run/identity/secrets/private_key.json.example:/app/vault/secrets/private_key.json.example:ro
-    environment: &wallet-env
-      VAULT_PATH: /app/vault/secrets
-      VAULT_APP_DB: db.json.example
-    command: [ "setup", "--env-file", "/app/static/fafnir/config.yaml" ]
+      - fc-wallet-data:/app/data
+      - fc-wallet-keys:/app/vault/store
+    command: [ "setup", "--env-file", "config/fafnir.yaml" ]
 
   fc-wallet:
-    container_name: fc-wallet
-    image: rmenendez8/fafnir:v0.5.0
+    image: rmenendez8/fafnir:v0.6.0
     platform: linux/amd64
-    restart: always
     depends_on:
       fc-wallet-setup:
         condition: service_completed_successfully
     volumes: *wallet-volumes
-    environment: *wallet-env
-    command: [ "start", "--env-file", "/app/static/fafnir/config.yaml" ]
+    command: [ "start", "--env-file", "config/fafnir.yaml" ]
     ports:
-      - "7003:7003"
+      - "127.0.0.1:7003:7001"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
-      test: [ "CMD", "wget", "-q", "--spider", "http://localhost:7003/readiness" ]
-      interval: 10s
+      test: [ "CMD", "wget", "-q", "--spider", "http://localhost:7001/readiness" ]
+      interval: 5s
       timeout: 2s
       retries: 10
 
@@ -138,12 +110,43 @@ services:
       EDC_FS_CONFIG: /app/federated-catalog.properties
       EDC_DATASOURCE_DEFAULT_URL: jdbc:postgresql://fc-db:5432/federated_catalog
       EDC_VAULT_HASHICORP_URL: http://fc-vault:8200
-      EDC_CATALOG_GNAP_WALLET_URL: http://fc-wallet:7003
+      EDC_CATALOG_GNAP_WALLET_URL: http://fc-wallet:7001/api/v1
       # the did:jwk of the GNAP key: export FC_PARTICIPANT_ID=$(cat .run/identity/did)
       EDC_PARTICIPANT_ID: ${FC_PARTICIPANT_ID:-}
+      # the console has no login; turn it on (and publish 8080) only on a private network
+      EDC_CATALOG_GUI_ENABLED: ${FC_GUI_ENABLED:-false}
     ports:
-      - "8080:8080" # web console
-      - "8181:8181"
-      - "8383:8383"
+      - "127.0.0.1:8080:8080" # web console, served only with FC_GUI_ENABLED=true
+      - "127.0.0.1:8181:8181"
+      - "127.0.0.1:8383:8383"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: [ "CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1:8383/.well-known/did.json" ]
+      interval: 5s
+      timeout: 2s
+      retries: 30
+
+  # Local agents and Heimdall announce themselves at http://127.0.0.1:<port>, and GNAP signatures cover that URL, so it
+  # cannot be rewritten. This gives the catalog's container a 127.0.0.1 where those ports lead to the host. Only for a
+  # local dataspace: with real host names it is not needed.
+  fc-loopback:
+    profiles: [ catalog ]
+    container_name: fc-loopback
+    image: alpine/socat:1.8.0.3
+    network_mode: service:federated-catalog
+    restart: unless-stopped
+    environment:
+      FC_HOST_PORTS: ${FC_HOST_PORTS:-1500 1100 1200}
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        for port in $$FC_HOST_PORTS; do
+          socat "TCP-LISTEN:$$port,bind=127.0.0.1,fork,reuseaddr" "TCP:host.docker.internal:$$port" &
+        done
+        wait
+
+volumes:
+  fc-wallet-data:
+  fc-wallet-keys:
